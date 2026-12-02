@@ -5,11 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pizarra Táctica de Fútbol Americano</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@0.469.0"></script>
     <style>
         .canvas-container {
             user-select: none;
             -webkit-user-select: none;
+        }
+        /* Táctil: el canvas no debe hacer scroll/zoom del navegador al arrastrar */
+        #fieldCanvas { touch-action: none; }
+        button, select, input { touch-action: manipulation; }
+        html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+        /* Botones más grandes en pantallas táctiles */
+        @media (pointer: coarse) {
+            .tool-btn { min-width: 40px; min-height: 40px; justify-content: center; }
+            #btnUndo, #btnClearLines, #btnResetAll, #btnStraight, #btnSnap { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
         }
         input[type="range"] {
             accent-color: #2563eb;
@@ -30,7 +39,7 @@
     <!-- Añadir en el <head> para poder generar PDFs -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 font-sans h-screen flex flex-col overflow-hidden">
+<body class="bg-slate-950 text-slate-100 font-sans h-[100dvh] flex flex-col overflow-hidden">
 <!-- Carga e Inicialización de Firebase Firestore (v10 Modular) -->
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -74,59 +83,73 @@
 </script>
 
     <!-- Top Navigation Header -->
-    <header class="bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between shrink-0">
-        <!-- Formulario de guardado y filtro por equipo -->
-        <div class="space-y-2 mb-4">
-            <div>
-                <label class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Código de Equipo</label>
-                <input type="text" id="teamCodeInput" placeholder="Ej: PENGUINS" value="PENGUINS" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white uppercase focus:outline-none focus:border-indigo-500">
-            </div>
-            <div>
-                <label class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Tu Nombre / Alias</label>
-                <input type="text" id="authorAliasInput" placeholder="Ej: Coach Ataque" value="Coach" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-indigo-500">
-            </div>
-        </div>
+    <header class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-2 shrink-0">
+        <button id="btnMenuLeft" class="xl:hidden p-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-200" title="Formaciones y jugadas guardadas">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
 
-        <div class="flex items-center gap-3">
-            <div class="bg-emerald-600 p-2 rounded-lg text-white shadow-lg shadow-emerald-900/30">
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="bg-emerald-600 p-2 rounded-lg text-white shadow-lg shadow-emerald-900/30 hidden sm:block">
                 <i data-lucide="shield"></i>
             </div>
-            <div>
-                <h1 class="font-bold text-lg leading-tight flex items-center gap-2">
-                    Pizarra Táctica de Fútbol Americano
-                    <span class="bg-emerald-900/80 text-emerald-300 text-xs px-2 py-0.5 rounded border border-emerald-700/50 font-normal">v2.5 (Ataque + Defensa + Zonas)</span>
+            <div class="min-w-0">
+                <h1 class="font-bold text-base sm:text-lg leading-tight flex items-center gap-2">
+                    <span class="truncate">Pizarra Táctica</span><span class="hidden md:inline">de Fútbol Americano</span>
+                    <span class="hidden lg:inline bg-emerald-900/80 text-emerald-300 text-xs px-2 py-0.5 rounded border border-emerald-700/50 font-normal">v2.5 (Ataque + Defensa + Zonas)</span>
                 </h1>
-                <p class="text-xs text-slate-400">Diseño completo de esquemas ofensivos, frentes defensivos y zonas de cobertura</p>
+                <p class="text-xs text-slate-400 hidden lg:block">Diseño completo de esquemas ofensivos, frentes defensivos y zonas de cobertura</p>
             </div>
         </div>
 
         <!-- Header Actions -->
-        <div class="flex items-center gap-2">
-            <div class="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700">
-                <input type="text" id="playTitle" value="Cover 3 Cloud vs Shotgun Trips" class="bg-transparent text-sm px-2 py-1 focus:outline-none w-56 font-medium text-slate-200" placeholder="Nombre de la jugada...">
+        <div class="flex items-center gap-2 flex-1 min-w-0 justify-end">
+            <div class="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700 flex-1 sm:flex-none min-w-0">
+                <input type="text" id="playTitle" value="Cover 3 Cloud vs Shotgun Trips" class="bg-transparent text-sm px-2 py-1 focus:outline-none w-full sm:w-56 font-medium text-slate-200 min-w-0" placeholder="Nombre de la jugada...">
             </div>
-            <button id="btnAnimate" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow">
-                <i data-lucide="play" class="w-4 h-4"></i> Simular Jugada
+            <button id="btnAnimate" title="Simular Jugada" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2.5 rounded-lg transition shadow shrink-0">
+                <i data-lucide="play" class="w-4 h-4"></i> <span class="hidden md:inline">Simular Jugada</span>
             </button>
-            <button id="btnExportImage" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg border border-slate-700 transition">
-                <i data-lucide="download" class="w-4 h-4"></i> Exportar PNG
+            <button id="btnExportImage" title="Exportar PNG" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium px-3 py-2.5 rounded-lg border border-slate-700 transition shrink-0">
+                <i data-lucide="download" class="w-4 h-4"></i> <span class="hidden md:inline">Exportar PNG</span>
             </button>
-            <button id="btnSavePlay" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition shadow">
-                <i data-lucide="save" class="w-4 h-4"></i> Guardar
+            <button id="btnSavePlay" title="Guardar" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2.5 rounded-lg transition shadow shrink-0">
+                <i data-lucide="save" class="w-4 h-4"></i> <span class="hidden md:inline">Guardar</span>
             </button>
-            <!-- Botón para exportar el Playbook -->
-            <button id="btnExportPDF" class="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white p-2 rounded text-sm font-medium transition mt-4 mb-4">
-                <i data-lucide="book-open" class="w-4 h-4"></i>
-                Exportar Playbook a PDF
+            <button id="btnMenuRight" class="xl:hidden p-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 shrink-0" title="Inspector de elemento">
+                <i data-lucide="sliders" class="w-5 h-5"></i>
             </button>
         </div>
     </header>
+
+    <!-- Fondo oscuro para los paneles laterales en pantallas pequeñas -->
+    <div id="drawerBackdrop" class="fixed inset-0 bg-black/60 z-30 hidden xl:hidden"></div>
 
     <!-- Main Workspace -->
     <div class="flex flex-1 overflow-hidden">
         
         <!-- Left Sidebar: Formations & Teams -->
-        <aside class="w-72 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 overflow-y-auto">
+        <aside id="leftPanel" class="fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] -translate-x-full transition-transform duration-200 xl:static xl:z-auto xl:translate-x-0 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 overflow-y-auto">
+
+            <!-- Equipo, autor y Playbook -->
+            <div class="p-3 border-b border-slate-800 space-y-2">
+                <div class="flex items-center justify-between xl:hidden">
+                    <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Menú</span>
+                    <button id="btnCloseLeft" class="p-1.5 rounded text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+                <div>
+                    <label class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Código de Equipo</label>
+                    <input type="text" id="teamCodeInput" placeholder="Ej: PENGUINS" value="PENGUINS" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-2 text-sm text-white uppercase focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Tu Nombre / Alias</label>
+                    <input type="text" id="authorAliasInput" placeholder="Ej: Coach Ataque" value="Coach" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <button id="btnExportPDF" class="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white p-2 rounded text-sm font-medium transition">
+                    <i data-lucide="book-open" class="w-4 h-4"></i>
+                    Exportar Playbook a PDF
+                </button>
+            </div>
+
             
             <!-- View Mode Switcher -->
             <div class="p-3 border-b border-slate-800">
@@ -293,7 +316,7 @@
         <main class="flex-1 bg-slate-950 flex flex-col relative overflow-hidden">
             
             <!-- Tools Bar (Top Floating Bar) -->
-            <div class="bg-slate-900/90 backdrop-blur border-b border-slate-800 px-4 py-2 flex items-center justify-between gap-4 overflow-x-auto shrink-0 z-10">
+            <div class="bg-slate-900/90 backdrop-blur border-b border-slate-800 px-2 sm:px-4 py-2 flex items-center justify-between gap-3 sm:gap-4 overflow-x-auto shrink-0 z-10 [&>*]:shrink-0">
                 
                 <!-- Action Modes / Selector -->
                 <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
@@ -383,6 +406,12 @@
 
                 <!-- Canvas Control Actions -->
                 <div class="flex items-center gap-1 ml-auto">
+                    <button id="btnStraight" class="p-2 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition" title="Líneas rectas (equivale a SHIFT). Tras trazar una ruta, arrastra desde su punta para añadir cortes">
+                        <i data-lucide="ruler" class="w-4 h-4"></i>
+                    </button>
+                    <button id="btnSnap" class="px-2 py-2 text-[11px] font-bold text-emerald-300 hover:text-white rounded hover:bg-slate-800 transition" title="Ángulo de la regla: 45° ajusta a múltiplos de 45°; Libre permite cualquier ángulo. SHIFT ajusta a 45° puntualmente">
+                        45°
+                    </button>
                     <button id="btnUndo" class="p-2 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition" title="Deshacer (Ctrl+Z)">
                         <i data-lucide="undo" class="w-4 h-4"></i>
                     </button>
@@ -397,11 +426,16 @@
             </div>
 
             <!-- Canvas Container -->
-            <div class="flex-1 relative bg-slate-950 flex items-center justify-center p-2 overflow-hidden canvas-container">
+            <div class="flex-1 relative bg-slate-950 flex items-center justify-center p-1 sm:p-2 overflow-hidden canvas-container">
                 <canvas id="fieldCanvas" class="shadow-2xl rounded-lg border border-slate-800 bg-emerald-900 cursor-crosshair"></canvas>
 
+                <!-- Aparece mientras hay una ruta abierta para añadirle cortes -->
+                <button id="btnFinishPath" class="hidden absolute top-3 right-3 z-20 items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2.5 rounded-lg shadow-lg">
+                    <i data-lucide="check" class="w-4 h-4"></i> Terminar ruta
+                </button>
+
                 <!-- Floating Legend & Info -->
-                <div class="absolute bottom-4 left-4 bg-slate-900/85 backdrop-blur border border-slate-800 rounded-lg p-2.5 text-xs text-slate-300 pointer-events-none flex items-center gap-4 shadow-lg">
+                <div class="absolute bottom-4 left-4 bg-slate-900/85 backdrop-blur border border-slate-800 rounded-lg p-2.5 text-xs text-slate-300 pointer-events-none hidden lg:flex items-center gap-4 shadow-lg">
                     <div class="flex items-center gap-1.5">
                         <span class="w-3 h-3 rounded-full bg-blue-600 border border-white flex items-center justify-center text-[8px] font-bold text-white">O</span>
                         <span>Ataque</span>
@@ -416,7 +450,7 @@
                     </div>
                     <div class="flex items-center gap-1.5 text-slate-400">
                         <i data-lucide="info" class="w-3.5 h-3.5"></i>
-                        <span>Arrastra jugadores | Mantén SHIFT para líneas rectas</span>
+                        <span>Arrastra jugadores | Regla/SHIFT: rectas (45° o libre); arrastra desde la punta para añadir cortes</span>
                     </div>
                 </div>
             </div>
@@ -424,10 +458,11 @@
         </main>
 
         <!-- Right Inspector & Player Editor Sidebar -->
-        <aside id="inspectorPanel" class="w-64 bg-slate-900 border-l border-slate-800 p-4 flex flex-col shrink-0 overflow-y-auto">
+        <aside id="inspectorPanel" class="fixed inset-y-0 right-0 z-40 w-72 max-w-[85vw] translate-x-full transition-transform duration-200 xl:static xl:z-auto xl:w-64 xl:translate-x-0 bg-slate-900 border-l border-slate-800 p-4 flex flex-col shrink-0 overflow-y-auto">
             <h2 class="font-bold text-sm text-slate-200 border-b border-slate-800 pb-2 mb-3 flex items-center justify-between">
                 <span>Inspector de Elemento</span>
-                <i data-lucide="sliders" class="w-4 h-4 text-slate-400"></i>
+                <button id="btnCloseRight" class="xl:hidden p-1 rounded text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <i data-lucide="sliders" class="w-4 h-4 text-slate-400 hidden xl:block"></i>
             </h2>
 
             <div id="inspectorEmpty" class="text-xs text-slate-500 italic py-8 text-center">
@@ -518,6 +553,11 @@
             currentPath: null,
             isDrawingPath: false,
             drawStartPoint: null, // Punto de inicio para la restricción de Shift
+            openPath: null,       // Ruta recta abierta a la que se pueden añadir cortes
+            pathBase: 1,          // Nº de vértices ya confirmados de la ruta en curso
+            drawStraight: false,  // Si la ruta en curso se dibuja con tramos rectos
+            snap45: true,         // Regla: ajustar a múltiplos de 45° (false = ángulo libre)
+            drawSnap: false,      // Si la ruta en curso ajusta a 45°
             
             // History for Undo
             history: []
@@ -819,8 +859,9 @@
         // Initialize Canvas Resize Handler
         function resizeCanvas() {
             const container = canvas.parentElement;
-            const w = container.clientWidth - 32;
-            const h = container.clientHeight - 32;
+            const pad = window.innerWidth < 640 ? 8 : 32;
+            const w = container.clientWidth - pad;
+            const h = container.clientHeight - pad;
             
             let canvasW = w;
             let canvasH = w * (9/16);
@@ -829,8 +870,8 @@
                 canvasW = h * (16/9);
             }
 
-            canvas.width = Math.max(600, canvasW);
-            canvas.height = Math.max(350, canvasH);
+            canvas.width = Math.max(300, Math.floor(canvasW));
+            canvas.height = Math.max(170, Math.floor(canvasH));
             render();
         }
 
@@ -838,6 +879,7 @@
 
         // Load Default Scrimmage Formation
         function loadDefaultSetup() {
+            finishOpenPath();
             state.players = [];
             state.drawings = [];
             state.zones = [];
@@ -873,8 +915,49 @@
             }));
         }
 
+        // Ruta abierta (para añadir cortes con la regla)
+        function setOpenPath(path) {
+            state.openPath = path || null;
+            const b = document.getElementById('btnFinishPath');
+            if (b) b.classList.toggle('hidden', !state.openPath);
+            if (b) b.classList.toggle('flex', !!state.openPath);
+        }
+        function finishOpenPath() {
+            if (!state.openPath) return;
+            setOpenPath(null);
+            render();
+        }
+
+        // Posición a una fracción t (0-1) del recorrido de una ruta, medida a lo largo de sus tramos
+        function pointAlongPath(points, t) {
+            const lens = [];
+            let total = 0;
+            for (let i = 1; i < points.length; i++) {
+                const a = normToCanvas(points[i - 1].x, points[i - 1].y);
+                const b = normToCanvas(points[i].x, points[i].y);
+                const l = Math.hypot(b.x - a.x, b.y - a.y);
+                lens.push(l);
+                total += l;
+            }
+            if (total === 0) return { x: points[0].x, y: points[0].y };
+            let dist = Math.max(0, Math.min(1, t)) * total;
+            for (let i = 0; i < lens.length; i++) {
+                if (dist <= lens[i] || i === lens.length - 1) {
+                    const f = lens[i] === 0 ? 1 : Math.min(1, dist / lens[i]);
+                    return {
+                        x: points[i].x + (points[i + 1].x - points[i].x) * f,
+                        y: points[i].y + (points[i + 1].y - points[i].y) * f
+                    };
+                }
+                dist -= lens[i];
+            }
+            const last = points[points.length - 1];
+            return { x: last.x, y: last.y };
+        }
+
         function undo() {
             if (state.history.length <= 1) return;
+            setOpenPath(null);
             state.history.pop();
             const previous = JSON.parse(state.history[state.history.length - 1]);
             state.players = previous.players;
@@ -1096,7 +1179,7 @@
             });
 
             // Previsualización de dibujo en tiempo real
-            if (state.isDrawingPath && state.currentPath && state.currentPath.points.length > 1) {
+            if (state.isDrawingPath && state.currentPath && state.currentPath.points.length > 1 && !state.drawings.includes(state.currentPath)) {
                 ctx.save();
                 ctx.strokeStyle = state.drawColor;
                 ctx.lineWidth = 3;
@@ -1114,6 +1197,20 @@
                 ctx.stroke();
                 ctx.restore();
             }
+
+            // Aro en la punta de la ruta abierta: agarra ahí para añadir un corte
+            if (state.openPath && state.openPath.points.length > 1) {
+                const lastPt = state.openPath.points[state.openPath.points.length - 1];
+                const c = normToCanvas(lastPt.x, lastPt.y);
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 10, 0, Math.PI * 2);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([3, 3]);
+                ctx.stroke();
+                ctx.restore();
+            }
         }
 
         // Draw Player Tokens
@@ -1123,7 +1220,7 @@
                 if (state.viewMode === 'defense' && p.team !== 'defense') return;
 
                 const pos = normToCanvas(p.x, p.y);
-                const radius = 15;
+                const radius = Math.max(11, Math.min(15, canvas.width / 55));
 
                 ctx.save();
 
@@ -1173,13 +1270,22 @@
         // Interaction Handling
         function getCanvasMousePos(e) {
             const rect = canvas.getBoundingClientRect();
+            const sx = canvas.width / (canvas.clientWidth || canvas.width);
+            const sy = canvas.height / (canvas.clientHeight || canvas.height);
             return {
-                x: e.clientX - rect.left,
-                y: e.clientY - rect.top
+                x: (e.clientX - rect.left - canvas.clientLeft) * sx,
+                y: (e.clientY - rect.top - canvas.clientTop) * sy
             };
         }
 
-        canvas.addEventListener('mousedown', (e) => {
+        // Radio de selección: más generoso con el dedo que con el ratón
+        let hitRadius = 18;
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            if (!e.isPrimary) return;
+            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+            hitRadius = e.pointerType === 'mouse' ? 18 : 26;
             const m = getCanvasMousePos(e);
             const norm = canvasToNorm(m.x, m.y);
 
@@ -1189,7 +1295,7 @@
                     const p = state.players[i];
                     const pPos = normToCanvas(p.x, p.y);
                     const dist = Math.hypot(pPos.x - m.x, pPos.y - m.y);
-                    if (dist <= 18) {
+                    if (dist <= hitRadius) {
                         clickedPlayer = p;
                         break;
                     }
@@ -1230,7 +1336,7 @@
                 render();
 
             } else if (state.selectedTool === 'eraser') {
-                const pIndex = state.players.findIndex(p => Math.hypot(normToCanvas(p.x, p.y).x - m.x, normToCanvas(p.x, p.y).y - m.y) <= 18);
+                const pIndex = state.players.findIndex(p => Math.hypot(normToCanvas(p.x, p.y).x - m.x, normToCanvas(p.x, p.y).y - m.y) <= hitRadius);
                 if (pIndex !== -1) {
                     state.players.splice(pIndex, 1);
                     saveStateToHistory();
@@ -1250,7 +1356,30 @@
                 }
 
             } else if (['route', 'blitz', 'coverageLine', 'block', 'motion'].includes(state.selectedTool)) {
+                const straightNow = e.shiftKey || state.straightLine;
+                const snapNow = e.shiftKey || (state.straightLine && state.snap45);
+
+                // Con la regla: si se pulsa la punta de la ruta abierta, se continúa desde ahí (corte)
+                if (straightNow && state.openPath && state.openPath.type === state.selectedTool) {
+                    const lastPt = state.openPath.points[state.openPath.points.length - 1];
+                    const lp = normToCanvas(lastPt.x, lastPt.y);
+                    if (Math.hypot(lp.x - m.x, lp.y - m.y) <= hitRadius + 12) {
+                        state.isDrawingPath = true;
+                        state.drawStraight = true;
+                        state.drawSnap = snapNow;
+                        state.currentPath = state.openPath;
+                        state.pathBase = state.openPath.points.length;
+                        state.drawStartPoint = { x: lp.x, y: lp.y };
+                        return;
+                    }
+                }
+
+                // Si no, se empieza una ruta nueva (cerrando la que estuviera abierta)
+                finishOpenPath();
                 state.isDrawingPath = true;
+                state.drawStraight = straightNow;
+                state.drawSnap = snapNow;
+                state.pathBase = 1;
                 state.drawStartPoint = { x: m.x, y: m.y }; // Guardar punto inicial para restricción con Shift
                 state.currentPath = {
                     id: 'draw_' + Date.now(),
@@ -1292,7 +1421,8 @@
             }
         });
 
-        canvas.addEventListener('mousemove', (e) => {
+        canvas.addEventListener('pointermove', (e) => {
+            if (!e.isPrimary) return;
             const m = getCanvasMousePos(e);
             let norm = canvasToNorm(m.x, m.y);
 
@@ -1317,7 +1447,7 @@
                 let targetY = m.y;
 
                 // Bloqueo de línea recta a 0°, 45° o 90° si se mantiene presionado Shift
-                if (e.shiftKey && state.drawStartPoint) {
+                if (state.drawStraight && state.drawStartPoint && (state.drawSnap || e.shiftKey)) {
                     const constrained = getShiftConstrainedPoint(
                         state.drawStartPoint.x, 
                         state.drawStartPoint.y, 
@@ -1330,11 +1460,10 @@
 
                 const constrainedNorm = canvasToNorm(targetX, targetY);
 
-                if (e.shiftKey) {
-                    state.currentPath.points = [
-                        state.currentPath.points[0], 
-                        { x: constrainedNorm.x, y: constrainedNorm.y }
-                    ];
+                if (state.drawStraight) {
+                    state.currentPath.points = state.currentPath.points
+                        .slice(0, state.pathBase)
+                        .concat([{ x: constrainedNorm.x, y: constrainedNorm.y }]);
                 } else {
                     state.currentPath.points.push({ x: constrainedNorm.x, y: constrainedNorm.y });
                 }
@@ -1343,21 +1472,56 @@
             }
         });
 
-        window.addEventListener('mouseup', () => {
+        const endPointer = (e) => {
+            if (e && e.isPrimary === false) return;
             if (state.isDragging) {
                 state.isDragging = false;
                 saveStateToHistory();
             }
             if (state.isDrawingPath && state.currentPath) {
-                if (state.currentPath.points.length > 1) {
-                    state.drawings.push(state.currentPath);
+                const cp = state.currentPath;
+                if (cp.points.length > state.pathBase) {
+                    if (!state.drawings.includes(cp)) state.drawings.push(cp);
                     saveStateToHistory();
+                    // Las rutas rectas quedan abiertas para poder añadirles cortes
+                    setOpenPath(state.drawStraight ? cp : null);
                 }
                 state.isDrawingPath = false;
                 state.currentPath = null;
                 state.drawStartPoint = null;
                 render();
             }
+        };
+        window.addEventListener('pointerup', endPointer);
+        window.addEventListener('pointercancel', endPointer);
+
+        // Terminar la ruta abierta: botón, Enter/Esc o doble clic
+        document.getElementById('btnFinishPath').addEventListener('click', finishOpenPath);
+        canvas.addEventListener('dblclick', finishOpenPath);
+        document.addEventListener('keydown', (e) => {
+            if (!state.openPath) return;
+            const tag = (e.target.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+            if (e.key === 'Enter' || e.key === 'Escape') finishOpenPath();
+        });
+
+        // Ajuste de ángulo de la regla: 45° <-> Libre
+        document.getElementById('btnSnap').addEventListener('click', (ev) => {
+            state.snap45 = !state.snap45;
+            const b = ev.currentTarget;
+            b.textContent = state.snap45 ? '45°' : 'Libre';
+            b.classList.toggle('text-emerald-300', state.snap45);
+            b.classList.toggle('text-amber-300', !state.snap45);
+        });
+
+        // Botón regla: línea recta sin teclado (equivale a SHIFT)
+        state.straightLine = false;
+        document.getElementById('btnStraight').addEventListener('click', (ev) => {
+            state.straightLine = !state.straightLine;
+            if (!state.straightLine) finishOpenPath();
+            ev.currentTarget.classList.toggle('bg-slate-700', state.straightLine);
+            ev.currentTarget.classList.toggle('text-white', state.straightLine);
+            ev.currentTarget.classList.toggle('text-slate-400', !state.straightLine);
         });
 
         // Inspector Panel Sync
@@ -1467,6 +1631,7 @@
         const toolButtons = document.querySelectorAll('.tool-btn');
         toolButtons.forEach(btn => {
             btn.addEventListener('click', () => {
+                finishOpenPath();
                 toolButtons.forEach(b => b.classList.remove('active', 'bg-slate-800', 'text-white'));
                 btn.classList.add('active', 'bg-slate-800', 'text-white');
                 state.selectedTool = btn.id.replace('tool', '');
@@ -1570,6 +1735,7 @@
 
         // Clear Canvas Actions
         document.getElementById('btnClearLines').addEventListener('click', () => {
+            setOpenPath(null);
             state.drawings = [];
             state.zones = [];
             saveStateToHistory();
@@ -1586,6 +1752,7 @@
 
         // Export PNG Image
         document.getElementById('btnExportImage').addEventListener('click', () => {
+            finishOpenPath();
             const link = document.createElement('a');
             link.download = (document.getElementById('playTitle').value || 'jugada_tactica') + '.png';
             link.href = canvas.toDataURL('image/png');
@@ -1598,23 +1765,30 @@
             if (isAnimating) return;
             isAnimating = true;
 
+            finishOpenPath();
             const initialPlayers = JSON.parse(JSON.stringify(state.players));
             let progress = 0;
+
+            // Cada ruta mueve a la ficha más cercana a su inicio (se decide una sola vez, antes de mover nada)
+            const assignments = [];
+            state.drawings.forEach(d => {
+                if (!d.points || d.points.length < 2) return;
+                const startPt = d.points[0];
+                let best = null, bestDist = 0.08;
+                state.players.forEach(p => {
+                    const dist = Math.hypot(p.x - startPt.x, p.y - startPt.y);
+                    if (dist < bestDist) { best = p; bestDist = dist; }
+                });
+                if (best) assignments.push({ player: best, points: d.points });
+            });
 
             const animInterval = setInterval(() => {
                 progress += 0.02;
 
-                state.drawings.forEach(d => {
-                    if (d.points && d.points.length > 1) {
-                        const startPt = d.points[0];
-                        const targetPt = d.points[Math.min(d.points.length - 1, Math.floor(progress * d.points.length))];
-                        
-                        const player = state.players.find(p => Math.hypot(p.x - startPt.x, p.y - startPt.y) < 0.08);
-                        if (player) {
-                            player.x = startPt.x + (targetPt.x - startPt.x) * Math.min(1, progress);
-                            player.y = startPt.y + (targetPt.y - startPt.y) * Math.min(1, progress);
-                        }
-                    }
+                assignments.forEach(a => {
+                    const pos = pointAlongPath(a.points, progress);
+                    a.player.x = pos.x;
+                    a.player.y = pos.y;
                 });
 
                 render();
@@ -1731,7 +1905,7 @@
                     item.className = 'flex items-center justify-between bg-slate-950 p-2 rounded border border-slate-800 hover:border-slate-700 transition group mb-1.5';
 
                     const loadZone = document.createElement('div');
-                    loadZone.className = 'cursor-pointer flex-1 truncate pr-2';
+                    loadZone.className = 'cursor-pointer flex-1 truncate pr-2 py-1';
                     loadZone.onclick = () => loadPlay(play);
                     
                     const titleSpan = document.createElement('span');
@@ -1746,7 +1920,7 @@
                     loadZone.appendChild(metaSpan);
 
                     const deleteBtn = document.createElement('button');
-                    deleteBtn.className = 'text-slate-600 hover:text-red-400 p-1.5 transition rounded hover:bg-slate-900';
+                    deleteBtn.className = 'text-slate-600 hover:text-red-400 p-2.5 xl:p-1.5 transition rounded hover:bg-slate-900';
                     deleteBtn.title = "Eliminar jugada";
                     deleteBtn.innerHTML = '<i data-lucide="trash-2" class="w-3.5 h-3.5"></i>';
                     deleteBtn.onclick = (e) => {
@@ -1771,6 +1945,7 @@
 
         function loadPlay(play) {
             if (!play) return;
+            if (typeof finishOpenPath === 'function') finishOpenPath();
 
             state.players = JSON.parse(JSON.stringify(play.players || []));
             state.drawings = JSON.parse(JSON.stringify(play.drawings || []));
@@ -1783,6 +1958,7 @@
             if (typeof saveStateToHistory === 'function') saveStateToHistory();
             if (typeof updateInspector === 'function') updateInspector();
             if (typeof render === 'function') render();
+            if (typeof closeDrawers === 'function') closeDrawers();
         }
 
         async function deletePlay(docId) {
@@ -1902,6 +2078,33 @@
                 }
             }
         });
+
+        // ==========================================
+        // PANELES LATERALES (móvil / tablet)
+        // ==========================================
+        const leftPanel = document.getElementById('leftPanel');
+        const rightPanel = document.getElementById('inspectorPanel');
+        const backdrop = document.getElementById('drawerBackdrop');
+        function closeDrawers() {
+            leftPanel.classList.add('-translate-x-full');
+            rightPanel.classList.add('translate-x-full');
+            backdrop.classList.add('hidden');
+        }
+        function openDrawer(which) {
+            closeDrawers();
+            if (which === 'left') leftPanel.classList.remove('-translate-x-full');
+            else rightPanel.classList.remove('translate-x-full');
+            backdrop.classList.remove('hidden');
+        }
+        document.getElementById('btnMenuLeft').addEventListener('click', () => openDrawer('left'));
+        document.getElementById('btnMenuRight').addEventListener('click', () => openDrawer('right'));
+        document.getElementById('btnCloseLeft').addEventListener('click', closeDrawers);
+        document.getElementById('btnCloseRight').addEventListener('click', closeDrawers);
+        backdrop.addEventListener('click', closeDrawers);
+        leftPanel.addEventListener('click', (e) => {
+            if (e.target.closest('.preset-offense, .preset-defense, #btnAddOffense, #btnAddDefense, .mode-btn')) closeDrawers();
+        });
+        window.addEventListener('resize', () => { if (window.innerWidth >= 1280) closeDrawers(); });
 
         // ==========================================
         // ARRANQUE DE LA APLICACIÓN
